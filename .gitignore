@@ -1,0 +1,29 @@
+# Python environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Build artifacts
+build/
+dist/
+*.spec
+
+# IDE
+.idea/
+.vscode/
+
+# Logs and generated data
+logs/
+data/raw/
+data/archive/
+output/
+
+# Secrets
+.env
+*.pem
+*.key
+
+# Executables and installers
+*.exe
+*.msi
