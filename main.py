@@ -1,41 +1,23 @@
+import logging
 
-import subprocess
+from utils.logging_config import setup_logging
+from app.application import run_application
 
-print("=== AlarmAutomation Environment Test ===")
 
-print("\n[TEST 1] Python execution")
-print("Python is running successfully!")
+def main():
+    setup_logging()
 
-print("\n[TEST 2] Calling Windows ipconfig.exe")
+    logger = logging.getLogger(__name__)
+    logger.info("AlarmAutomation starting")
 
-try:
-    result = subprocess.run(
-        ["ipconfig"],
-        capture_output=True,
-        text=True,
-        timeout=10,
-        shell=False
-    )
+    try:
+        run_application()
+        logger.info("AlarmAutomation completed successfully")
 
-    print("Return code:", result.returncode)
+    except Exception:
+        logger.exception("AlarmAutomation terminated unexpectedly")
+        raise
 
-    if result.returncode == 0:
-        print("\n[TEST 3] Captured Windows output:")
-        print(result.stdout)
-    else:
-        print("Command failed:")
-        print(result.stderr)
 
-except FileNotFoundError:
-    print("ipconfig.exe could not be found.")
-
-except PermissionError:
-    print("Windows denied permission to execute ipconfig.exe.")
-
-except subprocess.TimeoutExpired:
-    print("Command timed out.")
-
-except OSError as error:
-    print("Operating system error:", error)
-
-print("\n=== Test completed ===")
+if __name__ == "__main__":
+    main()
