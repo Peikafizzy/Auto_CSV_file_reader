@@ -27,3 +27,6 @@ output/
 # Executables and installers
 *.exe
 *.msi
+
+#testing enviroments
+tests
