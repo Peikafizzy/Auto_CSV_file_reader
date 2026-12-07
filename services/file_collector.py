@@ -58,27 +58,30 @@ def collect_files(discovered_files: list[dict], destination: Path) -> list[Path]
     """
 
     destination.mkdir(parents=True, exist_ok=True)
-
     collected = []
-
+    
     for file_info in discovered_files:
-        source = file_info["path"]
-        target = destination / file_info["name"]
+            source = file_info["path"]
+            target = destination / file_info["name"]
+            temp_target = target.with_name(target.name + ".part")
 
-        # Avoid overwriting an existing local copy
-        if target.exists():
-            logger.info("Already collected, skipping: %s", source.name)
-            continue
+            # Avoid overwriting an existing local copy
+            if target.exists():
+                logger.info("Already collected, skipping: %s", source.name)
+                continue
 
-        try:
-            shutil.copy2(source, target)
-            collected.append(target)
+            try:
+                shutil.copy2(source, temp_target)
+                temp_target.replace(target)
 
-            logger.info("Collected locally: %s", source.name)
+                collected.append(target)
+                logger.info("Collected locally: %s", source.name)
 
-        except OSError:
-            logger.exception("Failed to collect: %s", source.name)
+            except OSError:
+                logger.exception("Failed to collect: %s", source.name)
 
+                if temp_target.exists():
+                    temp_target.unlink()
+    
     logger.info("Collection completed. Copied %d files.", len(collected))
-
     return collected

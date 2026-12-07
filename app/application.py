@@ -1,4 +1,5 @@
 import logging
+from threading import Event
 import os
 from pathlib import Path
 
@@ -6,87 +7,44 @@ from config.settings import load_settings, load_machines
 from services.file_collector import discover_files, collect_files
 
 logger = logging.getLogger(__name__)
+shutdown_event = Event()
 
-
-network_root_value = os.getenv("ALARM_SOURCE_ROOT")
+def collect_once(machines):
+    """
+    Perform one complete collection cycle.
+    Move your existing machine/folder collection loop here.
+    """
 
 def run_application():
-    logger.info("Application workflow started")
-
-    # Load configuration
     settings = load_settings()
+    interval = settings["collection_interval_seconds"]
+
     machines = load_machines()
 
-    logger.info(
-        "Running environment: %s",
-        settings["environment"]
-    )
-
-    project_root = Path(__file__).resolve().parent.parent
-    raw_dir = project_root / "data" / "raw"
-
-    # Only scan these two source folders
-    target_folders = [
-        Path("AlarmHistory"),
-        Path("Datalog") / "Event"
-    ]
+    logger.info("Running environment: %s", settings["environment"])
+    logger.info("Collection interval: %d seconds", interval)
 
     if not machines:
         logger.warning("No enabled machines found")
         return
 
-    # Process each enabled machine
-    for machine in machines:
+    logger.info("Periodic collection started")
 
-        machine_id = machine["machine_id"]
+    try:
+        while not shutdown_event.is_set():
+            logger.info("Starting collection cycle")
 
-        network_root = Path(
-            f"\\\\{machine['ip_address']}\\{machine['share_name']}"
-        )
+            collect_once(machines)
 
-        logger.info(
-            "Starting collection for machine: %s",
-            machine_id
-        )
+            logger.info(
+                "Collection cycle finished. Next scan in %d seconds",
+                interval
+            )
 
-        for relative_folder in target_folders:
+            shutdown_event.wait(interval)
 
-            source_folder = network_root / relative_folder
+    except KeyboardInterrupt:
+        logger.info("Shutdown requested by user")
 
-            # Preserve machine and source-folder identity
-            destination = raw_dir / machine_id / relative_folder
-
-            try:
-                discovered_files = discover_files(source_folder)
-
-                logger.info(
-                    "%s: discovered %d files in %s",
-                    machine_id,
-                    len(discovered_files),
-                    relative_folder
-                )
-
-                collected_files = collect_files(
-                    discovered_files,
-                    destination
-                )
-
-                logger.info(
-                    "%s: successfully collected %d files",
-                    machine_id,
-                    len(collected_files)
-                )
-
-            except OSError:
-                logger.exception(
-                    "Collection failed for %s: %s",
-                    machine_id,
-                    relative_folder
-                )
-
-        logger.info(
-            "Finished collection for machine: %s",
-            machine_id
-        )
-
-    logger.info("Application workflow finished")
+    finally:
+        logger.info("AlarmAutomation stopped")

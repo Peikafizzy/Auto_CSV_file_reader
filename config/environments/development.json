@@ -1,4 +1,6 @@
 ﻿{
     "environment":  "development",
-    "debug":  true
+    "debug":  true,
+    "collection_interval_seconds": 300
+
 }

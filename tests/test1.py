@@ -1,10 +1,11 @@
-from config.settings import load_machines
+import xml.etree.ElementTree as ET
+from pathlib import Path
 
-machines = load_machines()
+xml_file = Path(
+    r"\\10.41.7.227\Plasma_1\AlarmHistory\ANOTHER_FILE.xml"
+)
 
-for machine in machines:
-    print(
-        machine["machine_id"],
-        machine["ip_address"],
-        machine["share_name"]
-    )
+tree = ET.parse(xml_file)
+root = tree.getroot()
+
+print(root.tag)

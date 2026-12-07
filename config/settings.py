@@ -48,6 +48,11 @@ def load_settings() -> dict:
             f"Invalid JSON configuration: {config_file}"
         ) from error
 
+    interval = settings.get("collection_interval_seconds")
+
+    if not isinstance(interval, int) or isinstance(interval, bool) or interval <= 0:
+        raise ValueError("Invalid collection_interval_seconds")
+
     if not isinstance(settings, dict):
         raise ValueError("Configuration must be a JSON object")
 
