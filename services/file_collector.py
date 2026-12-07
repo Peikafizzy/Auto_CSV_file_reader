@@ -1,0 +1,84 @@
+import logging
+import shutil
+from pathlib import Path
+from datetime import datetime
+
+logger = logging.getLogger(__name__)
+
+
+def discover_files(directory: Path) -> list[dict]:
+    """
+    Discover CSV and XML files.
+    Only reads file information; does not modify source files.
+    """
+
+    if not directory.exists():
+        raise FileNotFoundError(f"Directory not found: {directory}")
+
+    if not directory.is_dir():
+        raise NotADirectoryError(f"Not a directory: {directory}")
+
+    logger.info("Scanning directory: %s", directory)
+
+    discovered = []
+
+    for file_path in sorted(directory.iterdir()):
+
+        if not file_path.is_file():
+            continue
+
+        if file_path.suffix.lower() not in {".csv", ".xml"}:
+            continue
+
+        file_info = file_path.stat()
+
+        discovered.append({
+            "name": file_path.name,
+            "path": file_path,
+            "extension": file_path.suffix.lower(),
+            "size_bytes": file_info.st_size,
+            "modified_time": datetime.fromtimestamp(
+                file_info.st_mtime
+            ).astimezone()
+        })
+
+        logger.info("Discovered file: %s", file_path.name)
+
+    logger.info(
+        "Discovery completed. Found %d supported files.",
+        len(discovered)
+    )
+
+    return discovered
+
+def collect_files(discovered_files: list[dict], destination: Path) -> list[Path]:
+    """
+    Copy discovered files into local storage.
+    Never modifies or deletes the original source files.
+    """
+
+    destination.mkdir(parents=True, exist_ok=True)
+
+    collected = []
+
+    for file_info in discovered_files:
+        source = file_info["path"]
+        target = destination / file_info["name"]
+
+        # Avoid overwriting an existing local copy
+        if target.exists():
+            logger.info("Already collected, skipping: %s", source.name)
+            continue
+
+        try:
+            shutil.copy2(source, target)
+            collected.append(target)
+
+            logger.info("Collected locally: %s", source.name)
+
+        except OSError:
+            logger.exception("Failed to collect: %s", source.name)
+
+    logger.info("Collection completed. Copied %d files.", len(collected))
+
+    return collected
