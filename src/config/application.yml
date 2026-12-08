@@ -1,0 +1,36 @@
+# Shared configuration
+application:
+  active_environment: development
+  collection_interval_seconds: 300
+
+---
+
+# Development
+environment: development
+debug: true
+
+machines:
+  - machine_id: PLASMA_1
+    enabled: true
+    source_directory: ./data/raw/PLASMA_1/Datalog/Event
+---
+
+# Testing
+environment: testing
+debug: true
+
+machines:
+  - machine_id: PLASMA_1
+    enabled: true
+    source_directory: ./tests/fixtures/PLASMA_1/Datalog/Event
+
+---
+
+# Production
+environment: production
+debug: false
+
+machines:
+  - machine_id: PLASMA_1
+    enabled: true
+    source_directory: '\\10.41.7.227\Plasma_1\Datalog\Event'

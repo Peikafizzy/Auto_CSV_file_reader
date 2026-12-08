@@ -1,41 +1,35 @@
-
 import logging
-from logging.handlers import TimedRotatingFileHandler
+from datetime import datetime
 from pathlib import Path
 
 
 def setup_logging():
-    # Project root directory
     project_root = Path(__file__).resolve().parent.parent
 
-    # Create logs directory if it doesn't exist
     log_dir = project_root / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
 
-    log_file = log_dir / "automation.log"
+    # One new log file per application launch
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    log_file = log_dir / f"{timestamp}_automation.log"
 
-    # Rotate logs daily, retain the latest 30 backup files
-    file_handler = TimedRotatingFileHandler(
-        filename=log_file,
-        when="midnight",
-        interval=1,
-        backupCount=30,
-        encoding="utf-8"
-    )
-
-    # Log format
     formatter = logging.Formatter(
         fmt="%(asctime)s [%(levelname)s] [%(name)s] %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S"
     )
 
+    # File output: exclusive creation prevents accidental reuse
+    file_handler = logging.FileHandler(
+        filename=log_file,
+        mode="x",
+        encoding="utf-8"
+    )
     file_handler.setFormatter(formatter)
 
     # Console output
     console_handler = logging.StreamHandler()
     console_handler.setFormatter(formatter)
 
-    # Configure root logger
     logging.basicConfig(
         level=logging.INFO,
         handlers=[
@@ -46,3 +40,4 @@ def setup_logging():
     )
 
     logging.info("Logging system initialized")
+    logging.info("Log file: %s", log_file)

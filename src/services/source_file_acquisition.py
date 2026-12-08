@@ -6,7 +6,7 @@ from datetime import datetime
 logger = logging.getLogger(__name__)
 
 
-def discover_files(directory: Path) -> list[dict]:
+def discover_source_files(directory: Path) -> list[dict]:
     """
     Discover CSV and XML files.
     Only reads file information; does not modify source files.
@@ -51,11 +51,11 @@ def discover_files(directory: Path) -> list[dict]:
 
     return discovered
 
-def collect_files(discovered_files: list[dict], destination: Path) -> list[Path]:
-    """
-    Copy discovered files into local storage.
-    Never modifies or deletes the original source files.
-    """
+def copy_source_files(
+        discovered_files: list[dict],
+        destination: Path,
+        on_error=None
+        ) -> list[Path]:
 
     destination.mkdir(parents=True, exist_ok=True)
     collected = []
@@ -77,11 +77,23 @@ def collect_files(discovered_files: list[dict], destination: Path) -> list[Path]
                 collected.append(target)
                 logger.info("Collected locally: %s", source.name)
 
-            except OSError:
+
+            except OSError as error:
+
                 logger.exception("Failed to collect: %s", source.name)
 
                 if temp_target.exists():
-                    temp_target.unlink()
-    
+
+                    try:
+
+                        temp_target.unlink()
+
+                    except OSError:
+
+                        logger.exception("Failed to remove temporary file: %s", temp_target)
+
+                if on_error is not None:
+                    on_error(source, error)
+
     logger.info("Collection completed. Copied %d files.", len(collected))
     return collected

@@ -1,7 +1,7 @@
 import logging
 
-from utils.logging_config import setup_logging
-from app.application import run_application
+from src.utils.logging_config import setup_logging
+from src.app.application import run_application
 
 
 def main():

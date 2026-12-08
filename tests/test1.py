@@ -1,11 +1,26 @@
-import xml.etree.ElementTree as ET
+import csv
 from pathlib import Path
 
-xml_file = Path(
-    r"\\10.41.7.227\Plasma_1\AlarmHistory\ANOTHER_FILE.xml"
-)
+csv_dir = Path("data/raw/PLASMA_1/Datalog/Event")
 
-tree = ET.parse(xml_file)
-root = tree.getroot()
+for file in sorted(csv_dir.glob("*.csv")):
+    with file.open("r", encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
 
-print(root.tag)
+        for raw_row in reader:
+            row = {
+                key.strip(): (value or "").strip()
+                for key, value in raw_row.items()
+                if key is not None
+            }
+
+            if row.get("Event") in {"Alarm On", "Alarm Off"}:
+                print("FILE:", file.name)
+                print("EVENT:", repr(row.get("Event")))
+                print("ALARM:", repr(row.get("Alarms")))
+                print()
+                break
+        else:
+            continue
+
+        break

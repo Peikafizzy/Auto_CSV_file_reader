@@ -1,0 +1,4 @@
+
+# Runtime dependencies
+
+PyYAML>=6.0,<7.0
