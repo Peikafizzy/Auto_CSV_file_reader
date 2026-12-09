@@ -1,3 +1,4 @@
+
 import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,7 +20,9 @@ def calculate_sha256(file_path: Path) -> str:
 def register_source_file(
     machine_id: str,
     file_path: Path,
-    raw_root: Path
+    raw_root: Path,
+    source_path: str,
+    source_mtime_ns: int,
 ) -> int:
     """Register a locally collected CSV and return its source ID."""
 
@@ -34,6 +37,16 @@ def register_source_file(
 
     if not machine_id.strip():
         raise ValueError("machine_id cannot be empty")
+
+    if not source_path.strip():
+        raise ValueError("source_path cannot be empty")
+
+    if (
+        isinstance(source_mtime_ns, bool)
+        or not isinstance(source_mtime_ns, int)
+        or source_mtime_ns < 0
+    ):
+        raise ValueError("Invalid source modification timestamp.")
 
     try:
         relative_path = file_path.relative_to(raw_root).as_posix()
@@ -54,14 +67,14 @@ def register_source_file(
                 FROM source_files
                 WHERE relative_path = ?
                 """,
-                (relative_path,)
+                (relative_path,),
             ).fetchone()
 
             if existing:
                 same_file = (
-                    existing["machine_id"] == machine_id
-                    and existing["size_bytes"] == size_bytes
-                    and existing["sha256"] == sha256
+                        existing["machine_id"] == machine_id
+                        and existing["size_bytes"] == size_bytes
+                        and existing["sha256"] == sha256
                 )
 
                 if not same_file:
@@ -69,6 +82,22 @@ def register_source_file(
                         f"File already registered with different content: "
                         f"{relative_path}"
                     )
+
+                connection.execute(
+                    """
+                    UPDATE source_files
+                    SET source_path     = ?,
+                        source_mtime_ns = ?,
+                        last_seen_at    = ?
+                    WHERE source_id = ?
+                    """,
+                    (
+                        source_path,
+                        source_mtime_ns,
+                        registered_at,
+                        existing["source_id"],
+                    ),
+                )
 
                 return existing["source_id"]
 
@@ -80,9 +109,12 @@ def register_source_file(
                     file_type,
                     size_bytes,
                     sha256,
-                    registered_at
+                    registered_at,
+                    source_path,
+                    source_mtime_ns,
+                    last_seen_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     machine_id,
@@ -90,8 +122,11 @@ def register_source_file(
                     "csv",
                     size_bytes,
                     sha256,
-                    registered_at
-                )
+                    registered_at,
+                    source_path,
+                    source_mtime_ns,
+                    registered_at,
+                ),
             )
 
             return cursor.lastrowid
@@ -114,7 +149,7 @@ def list_source_files(machine_id: str | None = None) -> list[dict]:
                 WHERE machine_id = ?
                 ORDER BY source_id
                 """,
-                (machine_id,)
+                (machine_id,),
             ).fetchall()
         else:
             rows = connection.execute(
@@ -136,7 +171,7 @@ def find_cached_source(
     source_path: str,
     source_size_bytes: int,
     source_mtime_ns: int,
-    raw_root: Path
+    raw_root: Path,
 ) -> dict | None:
     """
     Find an unchanged source-file version in the local registry.
@@ -183,7 +218,7 @@ def find_cached_source(
               AND source_path = ?
             ORDER BY source_id DESC
             """,
-            (machine_id, source_path)
+            (machine_id, source_path),
         ).fetchall()
 
         for row in rows:
@@ -198,11 +233,8 @@ def find_cached_source(
             if relative_path.is_absolute():
                 continue
 
-            local_path = (
-                raw_root / relative_path
-            ).resolve()
+            local_path = (raw_root / relative_path).resolve()
 
-            # Prevent paths from escaping the raw storage directory.
             try:
                 local_path.relative_to(raw_root)
             except ValueError:
@@ -211,9 +243,7 @@ def find_cached_source(
             if not local_path.is_file():
                 continue
 
-            last_seen_at = datetime.now(
-                timezone.utc
-            ).isoformat()
+            last_seen_at = datetime.now(timezone.utc).isoformat()
 
             with connection:
                 connection.execute(
@@ -222,7 +252,7 @@ def find_cached_source(
                     SET last_seen_at = ?
                     WHERE source_id = ?
                     """,
-                    (last_seen_at, row["source_id"])
+                    (last_seen_at, row["source_id"]),
                 )
 
             result = dict(row)

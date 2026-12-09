@@ -6,7 +6,7 @@ import yaml
 
 logger = logging.getLogger(__name__)
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_FILE = Path(__file__).with_name("application.yml")
 
 

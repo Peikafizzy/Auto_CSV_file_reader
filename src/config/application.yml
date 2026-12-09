@@ -12,7 +12,12 @@ debug: true
 machines:
   - machine_id: PLASMA_1
     enabled: true
-    source_directory: ./data/raw/PLASMA_1/Datalog/Event
+    source_directory: 'D:\projects\demo\Plasma_1'
+
+  - machine_id: PLASMA_2
+    enabled: true
+    source_directory: 'D:\projects\demo\Plasma_2'
+
 ---
 
 # Testing
@@ -33,4 +38,16 @@ debug: false
 machines:
   - machine_id: PLASMA_1
     enabled: true
-    source_directory: '\\10.41.7.227\Plasma_1\Datalog\Event'
+    source_directory: '\\10.41.7.227\Plasma_1'
+
+  - machine_id: PLASMA_2
+    enabled: true
+    source_directory: '\\10.41.7.228\Plasma_2'
+
+  - machine_id: PLASMA_3
+    enabled: true
+    source_directory: '\\10.41.7.229\Plasma_3'
+
+  - machine_id: PLASMA_4
+    enabled: true
+    source_directory: '\\10.41.7.230\Plasma_4'

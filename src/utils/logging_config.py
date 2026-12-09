@@ -1,17 +1,16 @@
 import logging
 from datetime import datetime
 from pathlib import Path
+from src.config.paths import LOG_DIR
 
 
 def setup_logging():
-    project_root = Path(__file__).resolve().parent.parent
-
-    log_dir = project_root / "logs"
-    log_dir.mkdir(parents=True, exist_ok=True)
+    # Ensure log directory exists
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
 
     # One new log file per application launch
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    log_file = log_dir / f"{timestamp}_automation.log"
+    log_file = LOG_DIR / f"{timestamp}_automation.log"
 
     formatter = logging.Formatter(
         fmt="%(asctime)s [%(levelname)s] [%(name)s] %(message)s",

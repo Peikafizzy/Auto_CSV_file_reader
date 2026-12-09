@@ -4,12 +4,12 @@ import logging
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
+from src.config.paths import REPORT_DIR
 
 logger = logging.getLogger(__name__)
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-JSON_REPORT_DIR = ROOT_DIR / "logs" / "collection" / "json"
-CSV_REPORT_DIR = ROOT_DIR / "logs" / "collection" / "csv"
+JSON_REPORT_DIR = REPORT_DIR / "json"
+CSV_REPORT_DIR = REPORT_DIR / "csv"
 
 @dataclass
 class MachineCollectionResult:

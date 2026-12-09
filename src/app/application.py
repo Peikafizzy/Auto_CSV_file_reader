@@ -1,7 +1,8 @@
 import logging
-from pathlib import Path
+from src.config.paths import RAW_DATA_DIR
 from threading import Event
 from datetime import datetime
+from src.database.connection import initialize_database
 
 from src.config.settings import load_settings, load_machines
 from src.services.source_file_acquisition import (
@@ -14,12 +15,10 @@ from src.utils.collection_report import (
     write_collection_report
 )
 
+
 logger = logging.getLogger(__name__)
 
 shutdown_event = Event()
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-RAW_ROOT = PROJECT_ROOT / "data" / "raw"
 
 
 def collect_once(machines: list[dict]) -> list[MachineCollectionResult]:
@@ -45,10 +44,10 @@ def collect_once(machines: list[dict]) -> list[MachineCollectionResult]:
         source_directory = machine["source_directory"]
 
         destination = (
-            RAW_ROOT
-            / machine_id
-            / source_directory.parent.name
-            / source_directory.name
+                RAW_DATA_DIR
+                / machine_id
+                / source_directory.parent.name
+                / source_directory.name
         )
 
         try:
@@ -87,9 +86,11 @@ def collect_once(machines: list[dict]) -> list[MachineCollectionResult]:
 
                 try:
                     source_id = register_source_file(
-                        machine_id,
-                        local_file,
-                        RAW_ROOT
+                        machine_id=machine_id,
+                        file_path=local_file,
+                        raw_root=RAW_DATA_DIR,
+                        source_path=str(file_info["path"]),
+                        source_mtime_ns=file_info["source_mtime_ns"],
                     )
                     registered_count += 1
 
@@ -135,7 +136,9 @@ def collect_once(machines: list[dict]) -> list[MachineCollectionResult]:
 
 
 def run_application() -> None:
+    initialize_database()
     settings = load_settings()
+
     interval = settings["collection_interval_seconds"]
 
     machines = load_machines()
