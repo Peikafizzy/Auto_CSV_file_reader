@@ -18,7 +18,6 @@ logs/
 data/raw/
 data/archive/
 output/
-database/backups
 
 # Secrets
 .env
@@ -31,4 +30,5 @@ database/backups
 
 #testing enviroments
 tests
-KILL.txt!/.gitignore
+
+KILL.txt

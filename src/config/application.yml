@@ -10,23 +10,13 @@ environment: development
 debug: true
 
 machines:
-  - machine_id: Plasma_1
+  - machine_id: PLASMA_1
     enabled: true
-    source_type: nordson
-    source_version: "1"
     source_directory: 'D:\projects\demo\Plasma_1'
 
-  - machine_id: Plasma_5
+  - machine_id: PLASMA_2
     enabled: true
-    source_type: nemstek
-    source_version: "1"
-    source_directory: 'D:\projects\demo\PLASMA'
-
-  - machine_id: Plasma_8
-    enabled: true
-    source_type: nordson
-    source_version: "1"
-    source_directory: 'D:\projects\demo\Plasma_1'
+    source_directory: 'D:\projects\demo\Plasma_2'
 
 ---
 

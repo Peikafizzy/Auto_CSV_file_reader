@@ -16,6 +16,7 @@ def calculate_sha256(file_path: Path) -> str:
 
     return digest.hexdigest()
 
+
 def register_source_file(
     machine_id: str,
     file_path: Path,
@@ -23,7 +24,7 @@ def register_source_file(
     source_path: str,
     source_mtime_ns: int,
 ) -> int:
-    """Register a collected CSV file version and return its source ID."""
+    """Register a locally collected CSV and return its source ID."""
 
     file_path = file_path.resolve(strict=True)
     raw_root = raw_root.resolve(strict=True)
@@ -34,11 +35,11 @@ def register_source_file(
     if file_path.suffix.lower() != ".csv":
         raise ValueError(f"Only CSV files are supported: {file_path}")
 
-    if not isinstance(machine_id, str) or not machine_id.strip():
-        raise ValueError("machine_id cannot be empty.")
+    if not machine_id.strip():
+        raise ValueError("machine_id cannot be empty")
 
-    if not isinstance(source_path, str) or not source_path.strip():
-        raise ValueError("source_path cannot be empty.")
+    if not source_path.strip():
+        raise ValueError("source_path cannot be empty")
 
     if (
         isinstance(source_mtime_ns, bool)
@@ -60,27 +61,38 @@ def register_source_file(
 
     try:
         with connection:
-            # Check whether this exact content version is already registered.
             existing = connection.execute(
                 """
-                SELECT source_id
+                SELECT source_id, machine_id, size_bytes, sha256
                 FROM source_files
-                WHERE machine_id = ?
-                  AND source_path = ?
-                  AND sha256 = ?
+                WHERE relative_path = ?
                 """,
-                (machine_id, source_path, sha256),
+                (relative_path,),
             ).fetchone()
 
             if existing:
+                same_file = (
+                        existing["machine_id"] == machine_id
+                        and existing["size_bytes"] == size_bytes
+                        and existing["sha256"] == sha256
+                )
+
+                if not same_file:
+                    raise ValueError(
+                        f"File already registered with different content: "
+                        f"{relative_path}"
+                    )
+
                 connection.execute(
                     """
                     UPDATE source_files
-                    SET source_mtime_ns = ?,
-                        last_seen_at = ?
+                    SET source_path     = ?,
+                        source_mtime_ns = ?,
+                        last_seen_at    = ?
                     WHERE source_id = ?
                     """,
                     (
+                        source_path,
                         source_mtime_ns,
                         registered_at,
                         existing["source_id"],
@@ -89,7 +101,6 @@ def register_source_file(
 
                 return existing["source_id"]
 
-            # New file or changed content: register a new version.
             cursor = connection.execute(
                 """
                 INSERT INTO source_files (
