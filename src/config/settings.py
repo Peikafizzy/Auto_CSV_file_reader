@@ -4,11 +4,11 @@ from pathlib import Path
 
 import yaml
 
+from src.config.paths import PROJECT_ROOT
+
 logger = logging.getLogger(__name__)
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_FILE = Path(__file__).with_name("application.yml")
-
 
 def _load_configuration() -> tuple[dict, dict]:
     """Load shared settings and the selected environment profile."""
