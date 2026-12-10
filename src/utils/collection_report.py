@@ -71,14 +71,15 @@ def write_collection_report(
 
     filename = started_at.strftime("%Y%m%d_%H%M%S")
 
+    # One JSON report per collection cycle.
     json_path = JSON_REPORT_DIR / f"{filename}.json"
-    csv_path = CSV_REPORT_DIR / f"{filename}_collection_history.csv"
 
-    # Write one JSON report per collection cycle.
     with json_path.open("w", encoding="utf-8") as file:
         json.dump(report, file, indent=4, ensure_ascii=False)
 
-    # Append one CSV row per machine.
+    # One persistent CSV history across all collection cycles.
+    csv_path = CSV_REPORT_DIR / "collection_history.csv"
+
     csv_fields = [
         "started_at",
         "finished_at",
@@ -93,9 +94,13 @@ def write_collection_report(
         "error_message"
     ]
 
-    with csv_path.open("w", encoding="utf-8", newline="") as file:
+    write_header = not csv_path.exists() or csv_path.stat().st_size == 0
+
+    with csv_path.open("a", encoding="utf-8", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=csv_fields)
-        writer.writeheader()
+
+        if write_header:
+            writer.writeheader()
 
         for result in results:
             writer.writerow({
@@ -105,8 +110,7 @@ def write_collection_report(
                 **result.to_dict()
             })
 
-    logger.info("Collection CSV report saved: %s", csv_path)
-    logger.info("Collection JSON report saved: %s", json_path)
     logger.info("Collection CSV history updated: %s", csv_path)
+    logger.info("Collection JSON report saved: %s", json_path)
 
     return json_path, csv_path

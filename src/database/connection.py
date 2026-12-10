@@ -19,5 +19,9 @@ def get_connection() -> sqlite3.Connection:
 def initialize_database() -> None:
     schema = SCHEMA_PATH.read_text(encoding="utf-8")
 
-    with get_connection() as connection:
+    connection = get_connection()
+
+    try:
         connection.executescript(schema)
+    finally:
+        connection.close()

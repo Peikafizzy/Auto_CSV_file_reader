@@ -58,7 +58,7 @@ def register_source_file(
 
     file_type = file_path.suffix.lower().lstrip(".")
 
-    if f".{file_type}" not in SUPPORTED_FILE_TYPES:
+    if file_type not in SUPPORTED_FILE_TYPES:
         raise ValueError(f"Unsupported file type: {file_path.suffix}")
 
     try:
@@ -250,8 +250,6 @@ def find_cached_source(
                 continue
 
             if not local_path.is_file():
-                if calculate_sha256(local_path) != row["sha256"]:
-                    logger.warning("Cached snapshot checksum mismatch: %s", local_path)
                 continue
 
             last_seen_at = datetime.now(timezone.utc).isoformat()

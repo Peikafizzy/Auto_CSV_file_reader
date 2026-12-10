@@ -37,6 +37,7 @@ def get_discovery_function(machine_type: str):
             f"Unsupported machine type: {machine_type}"
         )
 
+
 def collect_once(machines: list[dict]) -> list[MachineCollectionResult]:
     """Run one acquisition cycle for all enabled machines."""
     results = []
@@ -50,11 +51,23 @@ def collect_once(machines: list[dict]) -> list[MachineCollectionResult]:
             continue
 
         result = MachineCollectionResult(machine_id=machine_id)
-        run_id = start_machine_run(
-            cycle_id=cycle_id,
-            machine_id=machine_id,
-            stage="acquisition",
-        )
+
+        # Start tracking independently for each machine.
+        try:
+            run_id = start_machine_run(
+                cycle_id=cycle_id,
+                machine_id=machine_id,
+                stage="acquisition",
+            )
+        except Exception as error:
+            result.status = "failed"
+            result.error_message = f"Failed to start machine run: {error}"
+            logger.exception(
+                "Failed to start machine run: %s",
+                machine_id,
+            )
+            results.append(result)
+            continue
 
         discovered_count = 0
         failed_count = 0
@@ -85,20 +98,29 @@ def collect_once(machines: list[dict]) -> list[MachineCollectionResult]:
                 except Exception as error:
                     failed_count += 1
                     message = f"{file_info['path']}: {error}"
+
                     logger.exception(
                         "Failed to acquire source file: %s",
                         file_info["path"],
                     )
-                    record_machine_error(
-                        run_id=run_id,
-                        operation="acquisition",
-                        error=error,
-                        source_path=str(file_info["path"]),
-                    )
+
                     if result.error_message:
                         result.error_message += "; " + message
                     else:
                         result.error_message = message
+
+                    try:
+                        record_machine_error(
+                            run_id=run_id,
+                            operation="acquisition",
+                            error=error,
+                            source_path=str(file_info["path"]),
+                        )
+                    except Exception:
+                        logger.exception(
+                            "Failed to record acquisition error: %s",
+                            machine_id,
+                        )
 
             if failed_count:
                 result.status = (
@@ -111,40 +133,79 @@ def collect_once(machines: list[dict]) -> list[MachineCollectionResult]:
 
         except Exception as error:
             failed_count += 1
-            result.status = "failed"
-            result.error_message = str(error)
-            logger.exception("Acquisition failed for machine: %s", machine_id)
-            record_machine_error(
-                run_id=run_id,
-                operation="discovery",
-                error=error,
+            result.status = (
+                "partial"
+                if result.files_collected or result.files_skipped
+                else "failed"
             )
+
+            if result.error_message:
+                result.error_message += "; " + str(error)
+            else:
+                result.error_message = str(error)
+
+            logger.exception(
+                "Acquisition failed for machine: %s",
+                machine_id,
+            )
+
+            try:
+                record_machine_error(
+                    run_id=run_id,
+                    operation="discovery",
+                    error=error,
+                )
+            except Exception:
+                logger.exception(
+                    "Failed to record discovery error: %s",
+                    machine_id,
+                )
 
         finally:
-            finish_machine_run(
-                run_id=run_id,
-                status=result.status,
-                files_discovered=discovered_count,
-                files_copied=result.files_collected,
-                files_skipped=result.files_skipped,
-                files_failed=failed_count,
-            )
+            result.files_discovered = discovered_count
+            result.files_failed = failed_count
 
-        result.files_discovered = discovered_count
-        result.files_failed = failed_count
+            try:
+                finish_machine_run(
+                    run_id=run_id,
+                    status=result.status,
+                    files_discovered=discovered_count,
+                    files_copied=result.files_collected,
+                    files_skipped=result.files_skipped,
+                    files_failed=failed_count,
+                )
+            except Exception as error:
+                logger.exception(
+                    "Failed to finish machine run: %s",
+                    machine_id,
+                )
+
+                message = f"Failed to finalize machine run: {error}"
+
+                if result.error_message:
+                    result.error_message += "; " + message
+                else:
+                    result.error_message = message
+
+                result.status = (
+                    "partial"
+                    if result.files_collected or result.files_skipped
+                    else "failed"
+                )
 
         logger.info(
-            "Machine %s finished: discovered=%d acquired=%d unchanged=%d failed=%d",
+            "Machine %s finished: discovered=%d acquired=%d unchanged=%d failed=%d status=%s",
             machine_id,
             discovered_count,
             result.files_collected,
             result.files_skipped,
             failed_count,
+            result.status,
         )
+
         results.append(result)
 
     return results
-
 
 def run_application() -> None:
     create_directories()

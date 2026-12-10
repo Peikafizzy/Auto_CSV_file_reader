@@ -26,7 +26,7 @@ machines:
     machine_type: nordson
     ip: 10.41.7.226
     enabled: true
-    source_directory: 'D:\projects\demo\Plasma_2'
+    source_directory: 'D:\projects\demo\Plasma_1'
 
 
 ---
