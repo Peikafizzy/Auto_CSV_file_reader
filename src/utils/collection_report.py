@@ -18,6 +18,8 @@ class MachineCollectionResult:
     files_collected: int = 0
     files_skipped: int = 0
     error_message: str | None = None
+    files_discovered: int = 0
+    files_failed: int = 0
 
     @property
     def error(self) -> bool:
@@ -30,7 +32,9 @@ class MachineCollectionResult:
             "files_collected": self.files_collected,
             "files_skipped": self.files_skipped,
             "error": self.error,
-            "error_message": self.error_message
+            "error_message": self.error_message,
+            "files_discovered": self.files_discovered,
+            "files_failed": self.files_failed
         }
 
 def determine_cycle_status(results: list[MachineCollectionResult]) -> str:
@@ -81,8 +85,10 @@ def write_collection_report(
         "cycle_status",
         "machine_id",
         "status",
+        "files_discovered",
         "files_collected",
         "files_skipped",
+        "files_failed",
         "error",
         "error_message"
     ]

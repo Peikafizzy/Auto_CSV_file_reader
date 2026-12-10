@@ -1,13 +1,21 @@
-
 import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
-
+import logging
 from src.database.connection import get_connection
 
+SUPPORTED_FILE_TYPES = {
+    'csv',
+    'xml',
+    'log',
+    'txt',
+    'json',
+    'parquet',
+    'avro',
+    'orc'
+}
 
-SUPPORTED_FILE_TYPES = {".csv", ".xml"}
-
+logger = logging.getLogger(__name__)
 
 def calculate_sha256(file_path: Path) -> str:
     """Calculate the SHA-256 checksum of a file."""
@@ -172,6 +180,7 @@ def find_cached_source(
     source_mtime_ns: int,
     raw_root: Path,
 ) -> dict | None:
+
     """
     Find an unchanged source-file version in local storage.
 
@@ -241,6 +250,8 @@ def find_cached_source(
                 continue
 
             if not local_path.is_file():
+                if calculate_sha256(local_path) != row["sha256"]:
+                    logger.warning("Cached snapshot checksum mismatch: %s", local_path)
                 continue
 
             last_seen_at = datetime.now(timezone.utc).isoformat()

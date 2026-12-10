@@ -18,7 +18,7 @@ def _validate_counter(name: str, value: int) -> None:
 def start_machine_run(
     cycle_id: str,
     machine_id: str,
-    stage: str = "collection"
+    stage: str = "acquisition"
 ) -> int:
     """Create a machine execution record and return its run ID."""
 

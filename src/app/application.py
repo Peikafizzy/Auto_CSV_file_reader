@@ -11,7 +11,7 @@ from src.database.machine_runs import (
     start_machine_run,
 )
 from src.database.migrate import migrate_database
-from src.services.discovery.nordson import discover_source_files
+from src.services.discovery import nordson, nemstek
 from src.services.source_file_acquisition import acquire_source_file
 from src.utils.collection_report import (
     MachineCollectionResult,
@@ -21,6 +21,21 @@ from src.utils.collection_report import (
 logger = logging.getLogger(__name__)
 shutdown_event = Event()
 
+
+def get_discovery_function(machine_type: str):
+    """Select discovery implementation by machine type."""
+
+    discovery_functions = {
+        "nordson": nordson.discover_source_files,
+        "nemstek": nemstek.discover_source_files,
+    }
+
+    try:
+        return discovery_functions[machine_type.lower()]
+    except KeyError:
+        raise ValueError(
+            f"Unsupported machine type: {machine_type}"
+        )
 
 def collect_once(machines: list[dict]) -> list[MachineCollectionResult]:
     """Run one acquisition cycle for all enabled machines."""
@@ -48,7 +63,9 @@ def collect_once(machines: list[dict]) -> list[MachineCollectionResult]:
             machine_root = machine["source_directory"]
             logger.info("Starting acquisition: %s", machine_id)
 
-            discovered = discover_source_files(machine_root)
+            discover = get_discovery_function(machine["machine_type"])
+            discovered = discover(machine_root)
+
             discovered_count = len(discovered)
 
             for file_info in discovered:
@@ -112,6 +129,9 @@ def collect_once(machines: list[dict]) -> list[MachineCollectionResult]:
                 files_skipped=result.files_skipped,
                 files_failed=failed_count,
             )
+
+        result.files_discovered = discovered_count
+        result.files_failed = failed_count
 
         logger.info(
             "Machine %s finished: discovered=%d acquired=%d unchanged=%d failed=%d",

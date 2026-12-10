@@ -11,12 +11,23 @@ debug: true
 
 machines:
   - machine_id: PLASMA_1
+    machine_type: nordson
+    ip: 10.41.7.227
     enabled: true
     source_directory: 'D:\projects\demo\Plasma_1'
 
-  - machine_id: PLASMA_2
+  - machine_id: PLASMA_5
+    machine_type: nemstek
+    ip: 10.41.7.15
+    enabled: true
+    source_directory: 'D:\projects\demo\PLASMA'
+
+  - machine_id: PLASMA_8
+    machine_type: nordson
+    ip: 10.41.7.226
     enabled: true
     source_directory: 'D:\projects\demo\Plasma_2'
+
 
 ---
 
@@ -42,12 +53,12 @@ machines:
 
   - machine_id: PLASMA_2
     enabled: true
-    source_directory: '\\10.41.7.228\Plasma_2'
+    source_directory: '\\10.41.7.228\Plasma_1'
 
   - machine_id: PLASMA_3
     enabled: true
-    source_directory: '\\10.41.7.229\Plasma_3'
+    source_directory: '\\10.41.7.229\Plasma_1'
 
   - machine_id: PLASMA_4
     enabled: true
-    source_directory: '\\10.41.7.230\Plasma_4'
+    source_directory: '\\10.41.7.230\Plasma_1'

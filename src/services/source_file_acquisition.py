@@ -1,6 +1,7 @@
 import logging
 import shutil
 from pathlib import Path
+from uuid import uuid4
 
 from src.database.source_registry import (
     calculate_sha256,
@@ -61,7 +62,7 @@ def acquire_source_file(
     )
     target_directory.mkdir(parents=True, exist_ok=True)
 
-    temporary_path = target_directory / f"{source.name}.part"
+    temporary_path = target_directory / f"{source.name}.{uuid4().hex}.part"
 
     try:
         shutil.copy2(source, temporary_path)
