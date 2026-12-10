@@ -2,14 +2,13 @@ import sqlite3
 from pathlib import Path
 from src.config.paths import DATABASE_PATH
 
-DB_PATH = DATABASE_PATH
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
 
 def get_connection() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-    connection = sqlite3.connect(DB_PATH, timeout=10)
+    connection = sqlite3.connect(DATABASE_PATH, timeout=10)
     connection.row_factory = sqlite3.Row
 
     connection.execute("PRAGMA foreign_keys = ON")

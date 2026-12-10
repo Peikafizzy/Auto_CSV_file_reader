@@ -1,9 +1,7 @@
 from datetime import datetime, timezone
 import traceback
-from config.paths import DATABASE_PATH
 
 from src.database.connection import get_connection
-
 
 VALID_STATUSES = {"success", "partial", "failed"}
 

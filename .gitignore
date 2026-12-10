@@ -30,5 +30,5 @@ output/
 
 #testing enviroments
 tests
-
-KILL.txt
+.zip
+tests/KILL.txt

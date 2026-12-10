@@ -1,29 +1,31 @@
 import logging
-from src.config.paths import RAW_DATA_DIR
-from threading import Event
 from datetime import datetime
-from src.database.connection import initialize_database
+from threading import Event
+from uuid import uuid4
 
-from src.config.settings import load_settings, load_machines
-from src.services.source_file_acquisition import (
-    discover_source_files,
-    copy_source_files
+from src.config.paths import RAW_DATA_DIR, create_directories
+from src.config.settings import load_machines, load_settings
+from src.database.machine_runs import (
+    finish_machine_run,
+    record_machine_error,
+    start_machine_run,
 )
-from src.database.source_registry import register_source_file
+from src.database.migrate import migrate_database
+from src.services.discovery.nordson import discover_source_files
+from src.services.source_file_acquisition import acquire_source_file
 from src.utils.collection_report import (
     MachineCollectionResult,
-    write_collection_report
+    write_collection_report,
 )
 
-
 logger = logging.getLogger(__name__)
-
 shutdown_event = Event()
 
 
 def collect_once(machines: list[dict]) -> list[MachineCollectionResult]:
-    """Perform one complete CSV collection cycle."""
+    """Run one acquisition cycle for all enabled machines."""
     results = []
+    cycle_id = uuid4().hex
 
     for machine in machines:
         machine_id = machine["machine_id"]
@@ -33,152 +35,139 @@ def collect_once(machines: list[dict]) -> list[MachineCollectionResult]:
             continue
 
         result = MachineCollectionResult(machine_id=machine_id)
-        errors = []
-        copy_errors = []
-
-        def record_copy_error(source, error):
-            message = f"{source}: {error}"
-            errors.append(message)
-            copy_errors.append(message)
-
-        source_directory = machine["source_directory"]
-
-        destination = (
-                RAW_DATA_DIR
-                / machine_id
-                / source_directory.parent.name
-                / source_directory.name
+        run_id = start_machine_run(
+            cycle_id=cycle_id,
+            machine_id=machine_id,
+            stage="acquisition",
         )
 
+        discovered_count = 0
+        failed_count = 0
+
         try:
-            logger.info("Starting collection: %s", machine_id)
+            machine_root = machine["source_directory"]
+            logger.info("Starting acquisition: %s", machine_id)
 
-            discovered = discover_source_files(source_directory)
+            discovered = discover_source_files(machine_root)
+            discovered_count = len(discovered)
 
-            csv_files = [
-                file_info
-                for file_info in discovered
-                if file_info["extension"] == ".csv"
-            ]
-
-            copied_files = copy_source_files(
-                csv_files,
-                destination,
-                on_error=record_copy_error
-            )
-
-            result.files_collected = len(copied_files)
-            result.files_skipped = (
-                len(csv_files) - len(copied_files) - len(copy_errors)
-            )
-
-            registered_count = 0
-
-            for file_info in csv_files:
-                local_file = destination / file_info["name"]
-
-                if not local_file.is_file():
-                    logger.warning(
-                        "Local file unavailable, skipping registration: %s",
-                        local_file
-                    )
-                    continue
-
+            for file_info in discovered:
                 try:
-                    source_id = register_source_file(
+                    outcome = acquire_source_file(
                         machine_id=machine_id,
-                        file_path=local_file,
+                        machine_root=machine_root,
+                        file_info=file_info,
                         raw_root=RAW_DATA_DIR,
-                        source_path=str(file_info["path"]),
-                        source_mtime_ns=file_info["source_mtime_ns"],
                     )
-                    registered_count += 1
 
-                    logger.debug(
-                        "Source registered: %s (ID: %s)",
-                        local_file.name,
-                        source_id
-                    )
+                    if outcome["status"] == "acquired":
+                        result.files_collected += 1
+                    else:
+                        result.files_skipped += 1
 
                 except Exception as error:
+                    failed_count += 1
+                    message = f"{file_info['path']}: {error}"
                     logger.exception(
-                        "Failed to register file: %s",
-                        local_file.name
+                        "Failed to acquire source file: %s",
+                        file_info["path"],
                     )
-                    errors.append(f"{local_file}: {error}")
+                    record_machine_error(
+                        run_id=run_id,
+                        operation="acquisition",
+                        error=error,
+                        source_path=str(file_info["path"]),
+                    )
+                    if result.error_message:
+                        result.error_message += "; " + message
+                    else:
+                        result.error_message = message
 
-            logger.info(
-                "Machine %s completed. Discovered: %d, "
-                "Copied: %d, Registered: %d",
-                machine_id,
-                len(csv_files),
-                len(copied_files),
-                registered_count
-            )
-
-            if errors:
+            if failed_count:
                 result.status = (
-                    "partial" if copied_files or registered_count else "failed"
+                    "partial"
+                    if result.files_collected or result.files_skipped
+                    else "failed"
                 )
-                result.error_message = "; ".join(errors)
+            else:
+                result.status = "success"
 
         except Exception as error:
-            logger.exception(
-                "Collection failed for machine: %s",
-                machine_id
-            )
+            failed_count += 1
             result.status = "failed"
             result.error_message = str(error)
+            logger.exception("Acquisition failed for machine: %s", machine_id)
+            record_machine_error(
+                run_id=run_id,
+                operation="discovery",
+                error=error,
+            )
 
+        finally:
+            finish_machine_run(
+                run_id=run_id,
+                status=result.status,
+                files_discovered=discovered_count,
+                files_copied=result.files_collected,
+                files_skipped=result.files_skipped,
+                files_failed=failed_count,
+            )
+
+        logger.info(
+            "Machine %s finished: discovered=%d acquired=%d unchanged=%d failed=%d",
+            machine_id,
+            discovered_count,
+            result.files_collected,
+            result.files_skipped,
+            failed_count,
+        )
         results.append(result)
 
     return results
 
 
 def run_application() -> None:
-    initialize_database()
+    create_directories()
+    applied = migrate_database()
+    if applied:
+        logger.info("Database migrations applied: %s", ", ".join(applied))
+
     settings = load_settings()
-
-    interval = settings["collection_interval_seconds"]
-
     machines = load_machines()
+    interval = settings["collection_interval_seconds"]
 
     logger.info("Running environment: %s", settings["environment"])
     logger.info("Collection interval: %d seconds", interval)
 
-    if not machines:
-        logger.warning("No machines configured")
+    if not any(machine["enabled"] for machine in machines):
+        logger.warning("No enabled machines configured")
         return
 
-    logger.info("Periodic collection started")
+    logger.info("Periodic acquisition started")
 
     try:
         while not shutdown_event.is_set():
-            logger.info("Starting collection cycle")
-
+            logger.info("Starting acquisition cycle")
             started_at = datetime.now().astimezone()
 
             results = collect_once(machines)
 
             try:
-                json_path, csv_path = write_collection_report(results, started_at)
-
-                logger.info("Collection reports generated:")
-                logger.info("JSON: %s", json_path)
-                logger.info("CSV: %s", csv_path)
-
+                json_path, csv_path = write_collection_report(
+                    results,
+                    started_at,
+                )
+                logger.info("Collection reports generated: %s, %s", json_path, csv_path)
             except Exception:
                 logger.exception("Failed to generate collection reports")
 
             logger.info(
-                "Collection cycle finished. Next scan in %d seconds",
-                interval
+                "Acquisition cycle finished. Next scan in %d seconds",
+                interval,
             )
-
             shutdown_event.wait(interval)
 
     except KeyboardInterrupt:
         logger.info("Shutdown requested by user")
-
     finally:
         logger.info("AlarmAutomation stopped")

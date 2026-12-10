@@ -6,6 +6,9 @@ from pathlib import Path
 from src.database.connection import get_connection
 
 
+SUPPORTED_FILE_TYPES = {".csv", ".xml"}
+
+
 def calculate_sha256(file_path: Path) -> str:
     """Calculate the SHA-256 checksum of a file."""
     digest = hashlib.sha256()
@@ -24,22 +27,13 @@ def register_source_file(
     source_path: str,
     source_mtime_ns: int,
 ) -> int:
-    """Register a locally collected CSV and return its source ID."""
+    """Register a local snapshot and return its source ID."""
 
-    file_path = file_path.resolve(strict=True)
-    raw_root = raw_root.resolve(strict=True)
+    if not isinstance(machine_id, str) or not machine_id.strip():
+        raise ValueError("machine_id cannot be empty.")
 
-    if not file_path.is_file():
-        raise ValueError(f"Not a file: {file_path}")
-
-    if file_path.suffix.lower() != ".csv":
-        raise ValueError(f"Only CSV files are supported: {file_path}")
-
-    if not machine_id.strip():
-        raise ValueError("machine_id cannot be empty")
-
-    if not source_path.strip():
-        raise ValueError("source_path cannot be empty")
+    if not isinstance(source_path, str) or not source_path.strip():
+        raise ValueError("source_path cannot be empty.")
 
     if (
         isinstance(source_mtime_ns, bool)
@@ -47,6 +41,17 @@ def register_source_file(
         or source_mtime_ns < 0
     ):
         raise ValueError("Invalid source modification timestamp.")
+
+    file_path = file_path.resolve(strict=True)
+    raw_root = raw_root.resolve(strict=True)
+
+    if not file_path.is_file():
+        raise ValueError(f"Not a file: {file_path}")
+
+    file_type = file_path.suffix.lower().lstrip(".")
+
+    if f".{file_type}" not in SUPPORTED_FILE_TYPES:
+        raise ValueError(f"Unsupported file type: {file_path.suffix}")
 
     try:
         relative_path = file_path.relative_to(raw_root).as_posix()
@@ -63,36 +68,30 @@ def register_source_file(
         with connection:
             existing = connection.execute(
                 """
-                SELECT source_id, machine_id, size_bytes, sha256
+                SELECT source_id
                 FROM source_files
-                WHERE relative_path = ?
+                WHERE machine_id = ?
+                  AND source_path = ?
+                  AND sha256 = ?
                 """,
-                (relative_path,),
+                (machine_id, source_path, sha256),
             ).fetchone()
 
             if existing:
-                same_file = (
-                        existing["machine_id"] == machine_id
-                        and existing["size_bytes"] == size_bytes
-                        and existing["sha256"] == sha256
-                )
-
-                if not same_file:
-                    raise ValueError(
-                        f"File already registered with different content: "
-                        f"{relative_path}"
-                    )
-
                 connection.execute(
                     """
                     UPDATE source_files
-                    SET source_path     = ?,
+                    SET relative_path = ?,
+                        file_type = ?,
+                        size_bytes = ?,
                         source_mtime_ns = ?,
-                        last_seen_at    = ?
+                        last_seen_at = ?
                     WHERE source_id = ?
                     """,
                     (
-                        source_path,
+                        relative_path,
+                        file_type,
+                        size_bytes,
                         source_mtime_ns,
                         registered_at,
                         existing["source_id"],
@@ -119,7 +118,7 @@ def register_source_file(
                 (
                     machine_id,
                     relative_path,
-                    "csv",
+                    file_type,
                     size_bytes,
                     sha256,
                     registered_at,
@@ -174,21 +173,22 @@ def find_cached_source(
     raw_root: Path,
 ) -> dict | None:
     """
-    Find an unchanged source-file version in the local registry.
+    Find an unchanged source-file version in local storage.
 
-    Returns its registry record if:
-    - Machine and original source path match.
+    Returns the registry record when:
+    - Machine ID matches.
+    - Original source path matches.
     - File size matches.
     - Source modification timestamp matches.
-    - Local snapshot still exists.
+    - Local snapshot still exists inside raw storage.
 
     Returns None when collection is required.
     """
 
-    if not machine_id.strip():
+    if not isinstance(machine_id, str) or not machine_id.strip():
         raise ValueError("machine_id cannot be empty.")
 
-    if not source_path.strip():
+    if not isinstance(source_path, str) or not source_path.strip():
         raise ValueError("source_path cannot be empty.")
 
     if (

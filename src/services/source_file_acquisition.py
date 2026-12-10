@@ -1,116 +1,126 @@
-
 import logging
 import shutil
 from pathlib import Path
-from datetime import datetime
+
+from src.database.source_registry import (
+    calculate_sha256,
+    find_cached_source,
+    register_source_file,
+)
 
 logger = logging.getLogger(__name__)
 
-EVENT_DIRECTORY = Path("Datalog") / "Event"
 
-def discover_source_files(machine_root: Path) -> list[dict]:
+def acquire_source_file(
+    machine_id: str,
+    machine_root: Path,
+    file_info: dict,
+    raw_root: Path,
+) -> dict:
     """
-    Discover CSV and XML files.
-    Only reads file information; does not modify source files.
+    Reuse an unchanged local snapshot or acquire a new immutable version.
+
+    The remote source is read-only. A local copy is published only after
+    the source size and modification timestamp remain stable during copying.
     """
 
-    if not machine_root.exists():
-        raise FileNotFoundError(f"Directory not found: {machine_root}")
+    machine_root = Path(machine_root).resolve(strict=True)
+    source = Path(file_info["path"]).resolve(strict=True)
+    raw_root = Path(raw_root).resolve()
 
-    if not machine_root.is_dir():
-        raise NotADirectoryError(f"Not a directory: {machine_root}")
+    try:
+        source_relative_path = source.relative_to(machine_root)
+    except ValueError as error:
+        raise ValueError(
+            f"Source file is outside machine root: {source}"
+        ) from error
 
-    logger.info("Scanning directory: %s", machine_root)
+    source_path = str(source)
+    expected_size = file_info["size_bytes"]
+    expected_mtime_ns = file_info["source_mtime_ns"]
 
-    directory = machine_root / EVENT_DIRECTORY
-
-    for file_path in sorted(directory.iterdir()):
-
-        if not file_path.is_file():
-            continue
-
-        if file_path.suffix.lower() not in {".csv", ".xml"}:
-            continue
-
-        file_info = file_path.stat()
-
-        machine_root.append({
-            "name": file_path.name,
-            "path": file_path,
-            "extension": file_path.suffix.lower(),
-            "size_bytes": file_info.st_size,
-            "modified_time": datetime.fromtimestamp(
-                file_info.st_mtime
-            ).astimezone(),
-            "source_mtime_ns": file_info.st_mtime_ns,
-        })
-
-        logger.info("Discovered file: %s", file_path.name)
-
-    logger.info(
-        "Discovery completed. Found %d supported files.",
-        len(machine_root)
+    cached = find_cached_source(
+        machine_id=machine_id,
+        source_path=source_path,
+        source_size_bytes=expected_size,
+        source_mtime_ns=expected_mtime_ns,
+        raw_root=raw_root,
     )
 
-    return machine_root
+    if cached is not None:
+        logger.info("Unchanged source already available: %s", source.name)
+        return {
+            "status": "skipped",
+            "source_id": cached["source_id"],
+            "source": source,
+            "local_path": cached["local_path"],
+        }
 
-
-def copy_source_files(
-    discovered_files: list[dict],
-    destination: Path,
-    on_error=None
-) -> list[dict]:
-
-    destination.mkdir(parents=True, exist_ok=True)
-
-    collected = []
-
-    for file_info in discovered_files:
-        source = file_info["path"]
-        target = destination / file_info["name"]
-        temp_target = target.with_name(target.name + ".part")
-
-        # Avoid overwriting an existing local copy
-        if target.exists():
-            logger.info("Already collected, skipping copy: %s", source.name)
-
-            collected.append({
-                "source": source,
-                "target": target,
-                "source_mtime_ns": file_info["source_mtime_ns"],
-            })
-            continue
-
-        try:
-            shutil.copy2(source, temp_target)
-            temp_target.replace(target)
-
-            collected.append({
-                "source": source,
-                "target": target,
-                "source_mtime_ns": file_info["source_mtime_ns"],
-            })
-
-            logger.info("Collected locally: %s", source.name)
-
-        except OSError as error:
-            logger.exception("Failed to collect: %s", source.name)
-
-            if temp_target.exists():
-                try:
-                    temp_target.unlink()
-                except OSError:
-                    logger.exception(
-                        "Failed to remove temporary file: %s",
-                        temp_target
-                    )
-
-            if on_error is not None:
-                on_error(source, error)
-
-    logger.info(
-        "Collection processing completed. %d files available locally.",
-        len(collected)
+    target_directory = (
+        raw_root / machine_id / source_relative_path.parent
     )
+    target_directory.mkdir(parents=True, exist_ok=True)
 
-    return collected
+    temporary_path = target_directory / f"{source.name}.part"
+
+    try:
+        shutil.copy2(source, temporary_path)
+
+        # Do not register a snapshot if the machine is still writing the file.
+        source_after_copy = source.stat()
+        if (
+            source_after_copy.st_size != expected_size
+            or source_after_copy.st_mtime_ns != expected_mtime_ns
+        ):
+            raise RuntimeError(
+                f"Source changed during acquisition; retry next cycle: {source}"
+            )
+
+        copied_size = temporary_path.stat().st_size
+        if copied_size != expected_size:
+            raise IOError(
+                f"Incomplete copy for {source}: "
+                f"expected {expected_size} bytes, got {copied_size}"
+            )
+
+        content_hash = calculate_sha256(temporary_path)
+        versioned_name = (
+            f"{source.stem}__{content_hash[:12]}{source.suffix.lower()}"
+        )
+        target_path = target_directory / versioned_name
+
+        if target_path.exists():
+            if calculate_sha256(target_path) != content_hash:
+                raise FileExistsError(
+                    f"Version snapshot path contains different content: {target_path}"
+                )
+            temporary_path.unlink()
+        else:
+            temporary_path.replace(target_path)
+
+        source_id = register_source_file(
+            machine_id=machine_id,
+            file_path=target_path,
+            raw_root=raw_root,
+            source_path=source_path,
+            source_mtime_ns=expected_mtime_ns,
+        )
+
+        logger.info("Acquired source version: %s", target_path)
+        return {
+            "status": "acquired",
+            "source_id": source_id,
+            "source": source,
+            "local_path": target_path,
+        }
+
+    except Exception:
+        if temporary_path.exists():
+            try:
+                temporary_path.unlink()
+            except OSError:
+                logger.exception(
+                    "Failed to remove incomplete temporary copy: %s",
+                    temporary_path,
+                )
+        raise

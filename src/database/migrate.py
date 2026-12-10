@@ -1,5 +1,4 @@
 from pathlib import Path
-from config.paths import DATABASE_PATH
 
 from src.database.connection import (
     get_connection,

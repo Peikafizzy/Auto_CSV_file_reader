@@ -1,6 +1,0 @@
-﻿{
-    "environment":  "development",
-    "debug":  true,
-    "collection_interval_seconds": 300
-
-}
