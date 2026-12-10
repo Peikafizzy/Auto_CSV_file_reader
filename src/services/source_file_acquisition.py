@@ -2,9 +2,7 @@ import logging
 import shutil
 from pathlib import Path
 from uuid import uuid4
-
 from src.database.source_registry import (
-    calculate_sha256,
     find_cached_source,
     register_source_file,
 )
@@ -19,7 +17,7 @@ def acquire_source_file(
     raw_root: Path,
 ) -> dict:
     """
-    Reuse an unchanged local snapshot or acquire a new immutable version.
+    Reuse an unchanged local snapshot or replace it with the latest version.
 
     The remote source is read-only. A local copy is published only after
     the source size and modification timestamp remain stable during copying.
@@ -62,13 +60,15 @@ def acquire_source_file(
     )
     target_directory.mkdir(parents=True, exist_ok=True)
 
+    target_path = target_directory / source.name
     temporary_path = target_directory / f"{source.name}.{uuid4().hex}.part"
 
     try:
         shutil.copy2(source, temporary_path)
 
-        # Do not register a snapshot if the machine is still writing the file.
+        # Ensure the remote source did not change during copying.
         source_after_copy = source.stat()
+
         if (
             source_after_copy.st_size != expected_size
             or source_after_copy.st_mtime_ns != expected_mtime_ns
@@ -78,26 +78,15 @@ def acquire_source_file(
             )
 
         copied_size = temporary_path.stat().st_size
+
         if copied_size != expected_size:
             raise IOError(
                 f"Incomplete copy for {source}: "
                 f"expected {expected_size} bytes, got {copied_size}"
             )
 
-        content_hash = calculate_sha256(temporary_path)
-        versioned_name = (
-            f"{source.stem}__{content_hash[:12]}{source.suffix.lower()}"
-        )
-        target_path = target_directory / versioned_name
-
-        if target_path.exists():
-            if calculate_sha256(target_path) != content_hash:
-                raise FileExistsError(
-                    f"Version snapshot path contains different content: {target_path}"
-                )
-            temporary_path.unlink()
-        else:
-            temporary_path.replace(target_path)
+        # Replace the previous local snapshot.
+        temporary_path.replace(target_path)
 
         source_id = register_source_file(
             machine_id=machine_id,
@@ -107,7 +96,8 @@ def acquire_source_file(
             source_mtime_ns=expected_mtime_ns,
         )
 
-        logger.info("Acquired source version: %s", target_path)
+        logger.info("Acquired latest source: %s", target_path)
+
         return {
             "status": "acquired",
             "source_id": source_id,
@@ -125,3 +115,4 @@ def acquire_source_file(
                     temporary_path,
                 )
         raise
+

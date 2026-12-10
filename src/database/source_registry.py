@@ -28,6 +28,7 @@ def calculate_sha256(file_path: Path) -> str:
     return digest.hexdigest()
 
 
+
 def register_source_file(
     machine_id: str,
     file_path: Path,
@@ -80,26 +81,27 @@ def register_source_file(
                 FROM source_files
                 WHERE machine_id = ?
                   AND source_path = ?
-                  AND sha256 = ?
                 """,
-                (machine_id, source_path, sha256),
+                (machine_id, source_path),
             ).fetchone()
 
             if existing:
                 connection.execute(
                     """
                     UPDATE source_files
-                    SET relative_path = ?,
-                        file_type = ?,
-                        size_bytes = ?,
+                    SET relative_path   = ?,
+                        file_type       = ?,
+                        size_bytes      = ?,
+                        sha256          = ?,
                         source_mtime_ns = ?,
-                        last_seen_at = ?
+                        last_seen_at    = ?
                     WHERE source_id = ?
                     """,
                     (
                         relative_path,
                         file_type,
                         size_bytes,
+                        sha256,
                         source_mtime_ns,
                         registered_at,
                         existing["source_id"],
@@ -140,7 +142,6 @@ def register_source_file(
 
     finally:
         connection.close()
-
 
 def list_source_files(machine_id: str | None = None) -> list[dict]:
     """Retrieve registered source files."""

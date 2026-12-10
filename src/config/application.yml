@@ -19,13 +19,13 @@ machines:
   - machine_id: PLASMA_5
     machine_type: nemstek
     ip: 10.41.7.15
-    enabled: true
+    enabled: false
     source_directory: 'D:\projects\demo\PLASMA'
 
   - machine_id: PLASMA_8
     machine_type: nordson
     ip: 10.41.7.226
-    enabled: true
+    enabled: false
     source_directory: 'D:\projects\demo\Plasma_1'
 
 
