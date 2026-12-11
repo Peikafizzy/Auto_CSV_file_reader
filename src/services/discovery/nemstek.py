@@ -38,7 +38,7 @@ def discover_source_files(machine_root: Path) -> list[dict]:
 
         extension = file_path.suffix.lower()
 
-        if extension not in SUPPORTED_EXTENSIONS:
+        if extension != ".log" or not file_path.name.lower().startswith("alarm_"):
             continue
 
         try:

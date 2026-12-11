@@ -1,35 +1,58 @@
-# Python environments
+
+# Python
 .venv/
 venv/
 __pycache__/
 *.py[cod]
-.yml
+.pytest_cache/
 
-# Build artifacts
+# Build
 build/
 dist/
-*.spec
 
 # IDE
 .idea/
 .vscode/
 
-# Logs and generated data
-logs/
-data/raw/
-data/archive/
-output/
-
 # Secrets
 .env
+.env.*
+!.env.example
 *.pem
 *.key
 
-# Executables and installers
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+
+# Runtime data
+/data/raw/*
+!/data/raw/.gitkeep
+/data/processed/*
+!/data/processed/.gitkeep
+/data/output/*
+!/data/output/.gitkeep
+/data/archive/*
+!/data/archive/.gitkeep
+/data/registry/*
+!/data/registry/.gitkeep
+
+# Database backups
+/database/*
+!/database/.gitkeep
+
+# Logs
+/logs/*
+!/logs/.gitkeep
+
+# Executables
 *.exe
 *.msi
 
-#testing enviroments
-tests
-.zip
-tests/KILL.txt
+# Archives
+*.zip

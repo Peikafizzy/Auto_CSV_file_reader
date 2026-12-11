@@ -35,6 +35,7 @@ def register_source_file(
     raw_root: Path,
     source_path: str,
     source_mtime_ns: int,
+    sha256: str | None = None,
 ) -> int:
     """Register a local snapshot and return its source ID."""
 
@@ -68,7 +69,14 @@ def register_source_file(
         raise ValueError("File must be inside raw storage.") from error
 
     size_bytes = file_path.stat().st_size
-    sha256 = calculate_sha256(file_path)
+    if sha256 is None:
+        sha256 = calculate_sha256(file_path)
+    elif (
+        not isinstance(sha256, str)
+        or len(sha256) != 64
+        or any(character not in "0123456789abcdef" for character in sha256)
+    ):
+        raise ValueError("Invalid SHA-256 digest.")
     registered_at = datetime.now(timezone.utc).isoformat()
 
     connection = get_connection()
@@ -177,22 +185,16 @@ def list_source_files(machine_id: str | None = None) -> list[dict]:
 def find_cached_source(
     machine_id: str,
     source_path: str,
-    source_size_bytes: int,
-    source_mtime_ns: int,
+    source_sha256: str,
     raw_root: Path,
 ) -> dict | None:
 
     """
-    Find an unchanged source-file version in local storage.
+    Find the registered source version by identity and content hash.
 
-    Returns the registry record when:
-    - Machine ID matches.
-    - Original source path matches.
-    - File size matches.
-    - Source modification timestamp matches.
-    - Local snapshot still exists inside raw storage.
-
-    Returns None when collection is required.
+    A matching registry SHA-256 is sufficient to skip acquisition, even if
+    the local Raw snapshot is missing. If the local file exists, verify its
+    checksum before treating it as a valid cached copy.
     """
 
     if not isinstance(machine_id, str) or not machine_id.strip():
@@ -202,18 +204,11 @@ def find_cached_source(
         raise ValueError("source_path cannot be empty.")
 
     if (
-        isinstance(source_size_bytes, bool)
-        or not isinstance(source_size_bytes, int)
-        or source_size_bytes < 0
+        not isinstance(source_sha256, str)
+        or len(source_sha256) != 64
+        or any(character not in "0123456789abcdef" for character in source_sha256)
     ):
-        raise ValueError("Invalid source file size.")
-
-    if (
-        isinstance(source_mtime_ns, bool)
-        or not isinstance(source_mtime_ns, int)
-        or source_mtime_ns < 0
-    ):
-        raise ValueError("Invalid source modification timestamp.")
+        raise ValueError("Invalid source SHA-256 digest.")
 
     raw_root = raw_root.resolve(strict=True)
 
@@ -232,10 +227,7 @@ def find_cached_source(
         ).fetchall()
 
         for row in rows:
-            if row["size_bytes"] != source_size_bytes:
-                continue
-
-            if row["source_mtime_ns"] != source_mtime_ns:
+            if row["sha256"] != source_sha256:
                 continue
 
             relative_path = Path(row["relative_path"])
@@ -250,7 +242,14 @@ def find_cached_source(
             except ValueError:
                 continue
 
-            if not local_path.is_file():
+            # A matching registry SHA-256 is sufficient to skip acquisition.
+            # The local Raw snapshot may be absent; the agreed cache policy
+            # still treats unchanged source content as skipped.
+            if local_path.is_file() and calculate_sha256(local_path) != source_sha256:
+                logger.warning(
+                    "Cached snapshot checksum mismatch; reacquisition required: %s",
+                    local_path,
+                )
                 continue
 
             last_seen_at = datetime.now(timezone.utc).isoformat()

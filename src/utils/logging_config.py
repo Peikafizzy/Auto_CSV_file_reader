@@ -17,7 +17,7 @@ def setup_logging():
         datefmt="%Y-%m-%d %H:%M:%S"
     )
 
-    # File output: exclusive creation prevents accidental reuse
+    # File outputs: exclusive creation prevents accidental reuse
     file_handler = logging.FileHandler(
         filename=log_file,
         mode="x",
@@ -25,7 +25,7 @@ def setup_logging():
     )
     file_handler.setFormatter(formatter)
 
-    # Console output
+    # Console outputs
     console_handler = logging.StreamHandler()
     console_handler.setFormatter(formatter)
 

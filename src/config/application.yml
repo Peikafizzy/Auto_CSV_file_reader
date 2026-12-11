@@ -3,6 +3,20 @@ application:
   active_environment: development
   collection_interval_seconds: 300
 
+outputs:
+  json:
+    enabled: true
+    directory: data/output/json
+
+  csv:
+    enabled: true
+    directory: data/output/csv
+
+  mysql:
+    enabled: false
+    table: null
+    columns: {}
+
 ---
 
 # Development
@@ -13,14 +27,43 @@ machines:
   - machine_id: PLASMA_1
     machine_type: nordson
     ip: 10.41.7.227
-    enabled: true
+    enabled: false
     source_directory: 'D:\projects\demo\Plasma_1'
 
+  - machine_id: PLASMA_2
+    machine_type: nemstek
+    ip: null
+    enabled: false
+    source_directory: 'D:\projects\demo\PLASMA'
+
+  - machine_id: PLASMA_3
+    machine_type: nemstek
+    ip: 10.41.7.228
+    enabled: false
+    source_directory: 'D:\projects\demo\PLASMA'
+
+  - machine_id: PLASMA_4
+    machine_type: nemstek
+    ip: 10.41.7.
+    enabled: false
+    source_directory: 'D:\projects\demo\PLASMA'
   - machine_id: PLASMA_5
     machine_type: nemstek
     ip: 10.41.7.15
-    enabled: false
+    enabled: true
     source_directory: 'D:\projects\demo\PLASMA'
+
+  - machine_id: PLASMA_6
+    machine_type: nordson
+    ip: 10.41.7.226
+    enabled: false
+    source_directory: 'D:\projects\demo\Plasma_1'
+
+  - machine_id: PLASMA_7
+    machine_type: nordson
+    ip: 10.41.7.227
+    enabled: false
+    source_directory: 'D:\projects\demo\Plasma_1'
 
   - machine_id: PLASMA_8
     machine_type: nordson
@@ -33,7 +76,7 @@ machines:
 
 # Testing
 environment: testing
-debug: true
+debug: false
 
 machines:
   - machine_id: PLASMA_1
